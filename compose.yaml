@@ -1,0 +1,85 @@
+name: listmonk
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: listmonk_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - POSTGRES_DB
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: listmonk/listmonk:latest
+    container_name: listmonk_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORT:-4000}:9000"
+    # install runs only on an empty database, upgrade applies pending migrations on every
+    # start, static-dir overrides the double opt-in email HTML/CSS, see README.
+    command:
+      [
+        sh,
+        -c,
+        "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config '' --static-dir /listmonk/static-overrides",
+      ]
+    environment:
+      TZ: "${TZ:-Etc/UTC}"
+      LISTMONK_app__address: "0.0.0.0:9000"
+      LISTMONK_db__host: db
+      LISTMONK_db__port: 5432
+      LISTMONK_db__user: "${POSTGRES_USER}"
+      LISTMONK_db__password: "${POSTGRES_PASSWORD}"
+      LISTMONK_db__database: "${POSTGRES_DB}"
+      LISTMONK_db__ssl_mode: disable
+      LISTMONK_db__max_open: 25
+      LISTMONK_db__max_idle: 25
+      LISTMONK_db__max_lifetime: 300s
+      LISTMONK_ADMIN_USER: "${LISTMONK_ADMIN_USER:-}"
+      LISTMONK_ADMIN_PASSWORD: "${LISTMONK_ADMIN_PASSWORD:-}"
+    volumes:
+      - uploads:/listmonk/uploads
+      - ./static-overrides:/listmonk/static-overrides:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  backup:
+    image: prodrigestivill/postgres-backup-local:17-alpine
+    container_name: listmonk_backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_CLUSTER: "TRUE"
+      # image defaults this to -Z1, a pg_dump only flag that breaks pg_dumpall
+      # (used here since POSTGRES_CLUSTER=TRUE), output is gzipped separately anyway.
+      POSTGRES_EXTRA_OPTS: ""
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      SCHEDULE: ${SCHEDULE:-@daily}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+      BACKUP_KEEP_WEEKS: ${BACKUP_KEEP_WEEKS:-4}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-6}
+
+volumes:
+  db_data:
+  uploads:

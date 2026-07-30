@@ -1,0 +1,22 @@
+{{/* No email is sent after the confirm click, so this doubles as the welcome message. */}}
+{{ define "subscriber-optin" }}
+{{ template "header" . }}
+<h2>Welcome{{ if .Subscriber.FirstName }}, {{ .Subscriber.FirstName }}{{ end }}!</h2>
+<p>Thanks for signing up. You're almost done, just confirm your email address to start receiving:</p>
+<ul>
+    {{ range $i, $l := .Lists }}
+        {{ if eq .Type "public" }}
+            <li>{{ .Name }}</li>
+        {{ else }}
+            <li>{{ L.Ts "email.optin.privateList" }}</li>
+        {{ end }}
+    {{ end }}
+</ul>
+<p>
+    <a href="{{ .OptinURL }}" class="button">Confirm my subscription</a>
+</p>
+<p style="color: #888; font-size: 12px;">If you didn't request this, you can safely ignore this email, you won't be subscribed unless you click the button above.</p>
+<a href="{{ .UnsubURL }}?manage=true">{{ L.T "email.unsub" }}</a>
+
+{{ template "footer" }}
+{{ end }}

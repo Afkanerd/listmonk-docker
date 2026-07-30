@@ -1,0 +1,8 @@
+# Local environment secrets
+.env
+
+# Local backups directory
+backups/
+
+# Local media uploads
+uploads/
